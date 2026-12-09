@@ -1,0 +1,19 @@
+<Application x:Class="PCThinHelper.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:PCThinHelper"
+             StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/DarkCard.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <local:PageVisibilityConverter x:Key="PageVisible"/>
+            <local:StageVisibilityConverter x:Key="StageVisible"/>
+            <local:BoolVisibilityConverter x:Key="BoolVisible"/>
+            <local:InverseBoolConverter x:Key="InverseBool"/>
+            <local:AlertBrushConverter x:Key="AlertBrush"/>
+            <local:NonEmptyVisibilityConverter x:Key="NonEmptyVisible"/>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

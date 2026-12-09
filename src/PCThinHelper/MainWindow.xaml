@@ -1,0 +1,1136 @@
+<Window x:Class="PCThinHelper.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:PCThinHelper.ViewModels"
+        xmlns:controls="clr-namespace:PCThinHelper.Controls"
+        xmlns:notif="clr-namespace:PCThinHelper.Core.Notifications;assembly=PCThinHelper.Core"
+        xmlns:startup="clr-namespace:PCThinHelper.Core.Startup;assembly=PCThinHelper.Core"
+        xmlns:mon="clr-namespace:PCThinHelper.Core.Monitoring;assembly=PCThinHelper.Core"
+        Title="{Binding AppTitle}" Height="780" Width="1180"
+        Icon="pack://application:,,,/Resources/AppIcon.ico"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource PageBg}"
+        KeyDown="Window_KeyDown">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- 左侧导航 -->
+        <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#DDE3EC" BorderThickness="0,0,1,0">
+            <StackPanel Margin="14,20,14,14">
+                <StackPanel Orientation="Horizontal" Margin="6,0,0,20">
+                    <TextBlock Text="{Binding AppDisplayName}" FontSize="20" FontWeight="SemiBold" Foreground="#161C2A" VerticalAlignment="Center"/>
+                    <Border Background="#E8F0FE" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding AppVersion}" FontSize="11" FontWeight="SemiBold" Foreground="#2C5FBF"/>
+                    </Border>
+                </StackPanel>
+                <Button Style="{StaticResource NavButton}" Content="仪表盘" Command="{Binding NavigateCommand}" CommandParameter="Dashboard"/>
+                <Button Style="{StaticResource NavButton}" Content="垃圾清理" Command="{Binding NavigateCommand}" CommandParameter="Junk"/>
+                <Button Style="{StaticResource NavButton}" Content="重复文件" Command="{Binding NavigateCommand}" CommandParameter="Duplicate"/>
+                <Button Style="{StaticResource NavButton}" Content="大文件分析" Command="{Binding NavigateCommand}" CommandParameter="LargeItems"/>
+                <Button Style="{StaticResource NavButton}" Content="{Binding StartupBadgeText}"
+                        Command="{Binding NavigateCommand}" CommandParameter="Startup"/>
+                <Button Style="{StaticResource NavButton}" Content="硬件监控" Command="{Binding NavigateCommand}" CommandParameter="Hardware"/>
+                <Button Style="{StaticResource NavButton}" Content="进程分析" Command="{Binding NavigateCommand}" CommandParameter="Processes"/>
+                <Button Style="{StaticResource NavButton}" Content="历史记录" Command="{Binding NavigateCommand}" CommandParameter="History"/>
+                <Button Style="{StaticResource NavButton}" Content="版本日志" Command="{Binding NavigateCommand}" CommandParameter="VersionLog"/>
+                <Button Style="{StaticResource NavButton}" Content="设置" Command="{Binding NavigateCommand}" CommandParameter="Settings"/>
+                <TextBlock Text="零联网 · 零遥测 · 删除前两次确认" FontSize="11" Foreground="#8993A4"
+                           TextWrapping="Wrap" Margin="6,28,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- 右侧内容 -->
+        <Grid Grid.Column="1" Margin="22,18,22,14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,14">
+                <Button Style="{StaticResource PrimaryButton}" Content="一键扫描" Command="{Binding ScanCommand}"
+                        IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBool}}"
+                        ToolTip="{Binding ScanButtonTip}"/>
+                <Button Style="{StaticResource SubtleButton}" Content="取消扫描" Margin="10,0,0,0"
+                        Command="{Binding CancelScanCommand}" Visibility="{Binding IsScanning, Converter={StaticResource BoolVisible}}"/>
+                <ComboBox Width="146" Margin="10,0,0,0" VerticalAlignment="Center"
+                          ItemsSource="{Binding Presets}" DisplayMemberPath="DisplayName"
+                          SelectedValuePath="Id" SelectedValue="{Binding SelectedPresetId}"
+                          ToolTip="{Binding SelectedPreset.Description}"/>
+                <StackPanel Margin="18,2,0,0" Width="340">
+                    <TextBlock Text="{Binding ScanStage}" FontSize="12" Foreground="#555F70"/>
+                    <ProgressBar Height="8" Minimum="0" Maximum="100" Value="{Binding ScanPercent}"/>
+                    <TextBlock Text="{Binding ScanDetail}" FontSize="11" Foreground="#8993A4"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding ScanDetail}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding LastScanReusedText}" Margin="16,4,0,0" MaxWidth="280"
+                           FontSize="11" Foreground="#2E7D32" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding LastScanReusedText}"/>
+            </StackPanel>
+
+            <Grid Grid.Row="1">
+                <!-- 仪表盘 -->
+                <ScrollViewer Visibility="{Binding CurrentPage, Converter={StaticResource PageVisible}, ConverterParameter=Dashboard}">
+                    <StackPanel>
+                        <!-- 一键体检：汇总磁盘 / 垃圾 / 进程 / 开机项，逐项可跳转 -->
+                        <Border Background="#FFFFFF" CornerRadius="8" Padding="16" Margin="0,0,0,16">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="电脑体检" FontSize="18" FontWeight="SemiBold" Foreground="#161C2A"/>
+                                    <Button Margin="14,0,0,0"
+                                            VerticalAlignment="Center" Command="{Binding RefreshCheckupCommand}"
+                                            IsEnabled="{Binding IsRefreshingCheckup, Converter={StaticResource InverseBool}}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SubtleButton}">
+                                                <Setter Property="Content" Value="刷新体检"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsRefreshingCheckup}" Value="True">
+                                                        <Setter Property="Content" Value="正在刷新…"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </StackPanel>
+                                <TextBlock Text="{Binding BootTimeText}" FontSize="12" Margin="0,6,0,4"
+                                           Foreground="{Binding IsBootSlow, Converter={StaticResource AlertBrush}}"/>
+                                <TextBlock Text="{Binding CheckupSummary}" FontSize="12" Foreground="#555F70" Margin="0,0,0,10"/>
+                                <ItemsControl ItemsSource="{Binding CheckupItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:CheckupItemVm}">
+                                            <Border Background="#F7F9FC" CornerRadius="6" Padding="10" Margin="0,0,0,6">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="#2B3445"/>
+                                                        <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="#8993A4"
+                                                                   TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1" Style="{StaticResource SubtleButton}"
+                                                            Content="{Binding SeverityText}" Margin="12,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding TargetPage}"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="磁盘状态" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <ItemsControl ItemsSource="{Binding Disks}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:DiskVm}">
+                                    <Border Background="#FFFFFF" CornerRadius="8" Padding="14" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Text}" Foreground="#2B3445" FontSize="13" Margin="0,0,0,6"/>
+                                            <ProgressBar Height="8" Minimum="0" Maximum="100" Value="{Binding UsedPercent}"
+                                                         Foreground="{Binding IsAlert, Converter={StaticResource AlertBrush}}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="提醒卡片" FontSize="17" FontWeight="SemiBold" Margin="0,18,0,10"/>
+                        <ItemsControl ItemsSource="{Binding Popups}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type notif:NotificationCard}">
+                                    <Border Style="{StaticResource CardBorder}">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="PC瘦身助手" Foreground="{StaticResource CardText}" FontWeight="SemiBold"/>
+                                                <Button Content="✕" Foreground="{StaticResource CardText}" Background="Transparent" BorderThickness="0"
+                                                        HorizontalAlignment="Right" Margin="10,0,0,0" Cursor="Hand"
+                                                        Command="{Binding DataContext.DismissCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Row="1" Text="{Binding Title}" FontSize="24" FontWeight="Bold"
+                                                       Foreground="{StaticResource WarnOrange}" Margin="0,10,0,4" TextWrapping="Wrap"/>
+                                            <TextBlock Grid.Row="1" Text="{Binding Message}" Foreground="#B9C3D1" Margin="0,0,0,22"/>
+                                            <StackPanel Grid.Row="2" Orientation="Horizontal">
+                                                <Button Style="{StaticResource SubtleButton}" Content="不再提醒"
+                                                        Command="{Binding DataContext.SuppressCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"/>
+                                                <Button Style="{StaticResource PrimaryButton}" Content="{Binding PrimaryButtonText}"
+                                                        Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding Target}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="首页提示条（全部命中）" FontSize="14" FontWeight="SemiBold" Margin="0,12,0,8"/>
+                        <ItemsControl ItemsSource="{Binding Banners}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#FFFFFF" CornerRadius="6" Padding="10" Margin="0,0,0,6">
+                                        <TextBlock Text="{Binding Title}" Foreground="#2B3445" TextWrapping="Wrap"/>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 垃圾清理 -->
+                <ScrollViewer Visibility="{Binding CurrentPage, Converter={StaticResource PageVisible}, ConverterParameter=Junk}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock Text="垃圾文件分类" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Button Style="{StaticResource SubtleButton}" Content="复核当前状态" Margin="16,0,0,0"
+                                    Command="{Binding RefreshJunkResultCommand}"
+                                    ToolTip="按磁盘现状移除已清理项并重新汇总，不清空扫描缓存"/>
+                            <Button Style="{StaticResource SubtleButton}" Content="清空回收站…" Margin="8,0,0,0"
+                                    Command="{Binding OpenRecycleBinCommand}"
+                                    ToolTip="清理文件默认移入回收站，需清空回收站才真正释放空间"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding JunkResultText}" FontSize="11" Foreground="#8993A4"
+                                   TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <ItemsControl ItemsSource="{Binding JunkGroups}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:JunkVm}">
+                                    <Border Background="#FFFFFF" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                                        <StackPanel Orientation="Horizontal">
+                                            <CheckBox IsChecked="{Binding Selected}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                            <TextBlock Text="{Binding Display}" Width="180" Foreground="#2B3445"/>
+                                            <TextBlock Text="{Binding SizeText}" Width="100" Foreground="#555F70"/>
+                                            <TextBlock Text="{Binding Count}" Width="60" Foreground="#555F70"/>
+                                            <TextBlock Text="{Binding Risk}" Foreground="#8993A4"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Style="{StaticResource PrimaryButton}" Content="进入待删清单复核" Margin="0,12,0,0"
+                                Command="{Binding ReviewJunkCommand}" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 重复文件 -->
+                <ScrollViewer Visibility="{Binding CurrentPage, Converter={StaticResource PageVisible}, ConverterParameter=Duplicate}">
+                    <StackPanel>
+                        <TextBlock Text="重复文件组" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{Binding DuplicateResultText}" FontSize="11"
+                                       Foreground="#8993A4" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            <Button Grid.Column="1" Style="{StaticResource SubtleButton}" Content="复核当前状态"
+                                    Margin="10,0,0,0" Command="{Binding RefreshDuplicateResultCommand}"
+                                    ToolTip="按磁盘现状移除已删除的副本并重新汇总，无需重新扫描"/>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="{Binding DuplicateSelectionText}" VerticalAlignment="Center"
+                                       Foreground="#555F70" Margin="0,0,12,0"/>
+                            <Button Style="{StaticResource SubtleButton}" Content="全选可删" Margin="0,0,6,0"
+                                    Command="{Binding SelectAllDuplicatesCommand}"/>
+                            <Button Style="{StaticResource SubtleButton}" Content="反选" Margin="0,0,6,0"
+                                    Command="{Binding InvertDuplicatesCommand}"/>
+                            <Button Style="{StaticResource SubtleButton}" Content="清空" Margin="0,0,6,0"
+                                    Command="{Binding ClearDuplicateSelectionCommand}"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="清理已选（进入二次确认）"
+                                    Command="{Binding ReviewSelectedDuplicatesCommand}"/>
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Duplicates}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:DuplicateVm}">
+                                    <Border Background="#FFFFFF" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                <TextBlock Text="{Binding SizeText}" FontWeight="SemiBold" Foreground="{StaticResource RiskRed}"/>
+                                                <TextBlock Text="  可回收｜建议保留：" Foreground="#555F70"/>
+                                                <TextBlock Text="{Binding KeepPath}" Style="{StaticResource PathText}" Foreground="#555F70"/>
+                                                <TextBlock Text="  " />
+                                                <TextBlock Text="{Binding SelectionText}" Foreground="#8993A4"/>
+                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding Files}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type vm:DuplicateFileVm}">
+                                                        <Border Background="#FAFBFC" CornerRadius="4" Padding="8" Margin="0,0,0,4">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <CheckBox Grid.Column="0" VerticalAlignment="Center"
+                                                                          IsChecked="{Binding Selected}"
+                                                                          IsEnabled="{Binding Selectable}"
+                                                                          Margin="0,0,8,0"
+                                                                          ToolTip="勾选后可用上方「清理已选」批量进入二次确认"/>
+                                                                <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                                                        <TextBlock Text="{Binding SizeText}" FontWeight="SemiBold"
+                                                                                   Foreground="{StaticResource RiskRed}" Margin="0,0,8,0"/>
+                                                                        <TextBlock Text="{Binding RoleText}" Foreground="#555F70" Margin="0,0,6,0"/>
+                                                                        <TextBlock Text="｜" Foreground="#8993A4" Margin="0,0,6,0"/>
+                                                                        <TextBlock Text="{Binding RiskText}" Foreground="#555F70" Margin="0,0,6,0"/>
+                                                                        <TextBlock Text="｜" Foreground="#8993A4" Margin="0,0,6,0"/>
+                                                                        <TextBlock Text="建议保留" Foreground="#2B3445"
+                                                                                   Visibility="{Binding IsKeep, Converter={StaticResource BoolVisible}}"/>
+                                                                        <TextBlock Text="已排除" Foreground="#8993A4"
+                                                                                   Visibility="{Binding Excluded, Converter={StaticResource BoolVisible}}"/>
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding FullPath}" Style="{StaticResource PathText}"
+                                                                               ToolTip="{Binding FullPath}"/>
+                                                                    <TextBlock Text="{Binding Advice}" Foreground="#8993A4"
+                                                                               TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <Button Style="{StaticResource SubtleButton}" Content="删除"
+                                                                            Command="{Binding DataContext.DeleteDuplicateFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding}" Margin="0,0,4,0"
+                                                                            IsEnabled="{Binding Excluded, Converter={StaticResource InverseBool}}"
+                                                                            ToolTip="仅删除这一个文件，进入两段式确认"/>
+                                                                    <Button Style="{StaticResource SubtleButton}" Content="设为主文件"
+                                                                            Command="{Binding DataContext.SetDuplicateKeepCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding}" Margin="0,0,4,0"
+                                                                            IsEnabled="{Binding Excluded, Converter={StaticResource InverseBool}}"/>
+                                                                    <Button Style="{StaticResource SubtleButton}" Content="排除"
+                                                                            Command="{Binding DataContext.ExcludeDuplicateFileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding}" Margin="0,0,4,0"
+                                                                            ToolTip="加入排除列表，下次扫描不再出现"/>
+                                                                    <Button Style="{StaticResource SubtleButton}" Content="打开目录"
+                                                                            Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding FullPath}"/>
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 大文件分析 -->
+                <ScrollViewer Visibility="{Binding CurrentPage, Converter={StaticResource PageVisible}, ConverterParameter=LargeItems}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="占比分母：" VerticalAlignment="Center" Foreground="#2B3445"/>
+                            <ComboBox Width="180" SelectedValue="{Binding Denominator, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Content"
+                                      SelectionChanged="Denominator_Changed">
+                                <ComboBoxItem Content="disk_used"/>
+                                <ComboBoxItem Content="scope"/>
+                                <ComboBoxItem Content="parent"/>
+                            </ComboBox>
+                            <TextBlock Text="（只读分析，不提供删除入口）" Margin="12,0,0,0" Foreground="#8993A4" VerticalAlignment="Center"/>
+                            <Button Style="{StaticResource SubtleButton}" Content="列表" Margin="16,0,0,0"
+                                    Command="{Binding SwitchLargeViewCommand}" CommandParameter="list"/>
+                            <Button Style="{StaticResource SubtleButton}" Content="树图" Margin="6,0,0,0"
+                                    Command="{Binding SwitchLargeViewCommand}" CommandParameter="treemap"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8"
+                                    Visibility="{Binding Breadcrumb, Converter={StaticResource NonEmptyVisible}}">
+                            <Button Style="{StaticResource SubtleButton}" Content="返回上级" Command="{Binding DrillBackCommand}"/>
+                            <TextBlock Text="{Binding Breadcrumb}" Foreground="#555F70" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <!-- 树图视图：按目录字节数 squarify 铺开，点击矩形下钻 -->
+                        <StackPanel Visibility="{Binding IsTreemap, Converter={StaticResource BoolVisible}}">
+                            <TextBlock Text="目录占比树图（点击矩形钻取）" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <Border Background="#FFFFFF" CornerRadius="8" Padding="8" Height="440">
+                                <controls:TreemapControl ItemsSource="{Binding LargeFolders}">
+                                    <controls:TreemapControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:LargeVm}">
+                                            <Button Background="{Binding TreemapBrush}" BorderThickness="2" BorderBrush="#FFFFFF"
+                                                    Command="{Binding DataContext.DrillIntoCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding FullPath}"
+                                                    ToolTip="{Binding FullPath}">
+                                                <Grid>
+                                                    <TextBlock Text="{Binding FullPath}" FontSize="11" Foreground="#FFFFFF"
+                                                               TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
+                                                               VerticalAlignment="Top" Margin="6,4,6,0"/>
+                                                    <TextBlock Text="{Binding SizeText}" FontSize="13" FontWeight="SemiBold"
+                                                               Foreground="#FFFFFF" VerticalAlignment="Bottom"
+                                                               HorizontalAlignment="Right" Margin="0,0,6,4"/>
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </controls:TreemapControl.ItemTemplate>
+                                </controls:TreemapControl>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- 列表视图 -->
+                        <StackPanel Visibility="{Binding IsTreemap, Converter={StaticResource BoolVisible}, ConverterParameter=inverse}">
+                        <TextBlock Text="超大文件" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <ItemsControl ItemsSource="{Binding LargeFiles}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:LargeVm}">
+                                    <Border Background="#FFFFFF" CornerRadius="8" Padding="10" Margin="0,0,0,6">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding FullPath}" Style="{StaticResource PathText}" ToolTip="{Binding FullPath}"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding SizeText}" Width="90" Foreground="{StaticResource WarnOrange}"/>
+                                                <TextBlock Text="{Binding RatioText}" Width="70" Foreground="#555F70"/>
+                                                <Border Width="{Binding RatioWidth}" Height="8" Background="{StaticResource WarnOrange}" CornerRadius="4" VerticalAlignment="Center"/>
+                                                <Button Content="复制路径" Style="{StaticResource SubtleButton}" Margin="12,0,0,0"
+                                                        Command="{Binding DataContext.CopyPathCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding FullPath}"/>
+                                                <Button Content="定位" Style="{StaticResource SubtleButton}"
+                                                        Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding FullPath}"/>
+                                                <Button Content="排除" Style="{StaticResource SubtleButton}"
+                                                        Command="{Binding DataContext.ExcludePathCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding FullPath}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="超大文件夹（点击钻取）" FontSize="16" FontWeight="SemiBold" Margin="0,14,0,8"/>
+                        <ItemsControl ItemsSource="{Binding LargeFolders}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:LargeVm}">
+                                    <Border Background="#FFFFFF" CornerRadius="8" Padding="10" Margin="0,0,0,6" Cursor="Hand"
+                                            MouseLeftButtonUp="Folder_OnClick" Tag="{Binding FullPath}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding FullPath}" Style="{StaticResource PathText}" ToolTip="{Binding FullPath}"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding SizeText}" Width="90" Foreground="{StaticResource WarnOrange}"/>
+                                                <TextBlock Text="{Binding RatioText}" Width="70" Foreground="#555F70"/>
+                                                <Border Width="{Binding RatioWidth}" Height="8" Background="{StaticResource WarnOrange}" CornerRadius="4" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding FileCount}" Margin="12,0,0,0" Foreground="#8993A4"/>
+                                                <TextBlock Text=" 个文件，含子目录 " Foreground="#8993A4"/>
+                                                <TextBlock Text="{Binding DirCount}" Foreground="#8993A4"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 开机项：可禁用/恢复，禁用前先备份 -->
+                <ScrollViewer Visibility="{Binding CurrentPage, Converter={StaticResource PageVisible}, ConverterParameter=Startup}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="开机自动启动项" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock Text="（禁用前自动备份，可随时恢复；系统级项目不允许修改）"
+                                       Margin="10,3,0,0" Foreground="#8993A4"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Button Style="{StaticResource PrimaryButton}" Content="读取开机项"
+                                    Command="{Binding LoadStartupCommand}"/>
+                            <TextBlock Text="{Binding StartupSummary}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                       Foreground="#555F70" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding StartupItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type startup:StartupItem}">
+                                    <Border Background="#FFFFFF" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#2B3445" Margin="0,0,8,0"/>
+                                                    <TextBlock Text="{Binding ExistsText}" Foreground="{StaticResource RiskRed}"/>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding CommandPreview}" Style="{StaticResource PathText}"
+                                                           ToolTip="{Binding CommandPreview}"/>
+                                                <TextBlock Text="{Binding PathPreview}" Style="{StaticResource PathText}"
+                                                           ToolTip="{Binding PathPreview}"/>
+                                                <TextBlock Text="{Binding Publisher}" Foreground="#8993A4" Margin="0,2,0,0"/>
+                                                <TextBlock Text="{Binding Source}" Foreground="#8993A4"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource SubtleButton}" Content="打开目录" Margin="0,0,4,0"
+                                                        Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding PathPreview}"/>
+                                                <Button Style="{StaticResource SubtleButton}" Content="复制命令" Margin="0,0,4,0"
+                                                        Command="{Binding DataContext.CopyPathCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding CommandPreview}"/>
+                                                <Button Style="{StaticResource SubtleButton}" Content="加入排除" Margin="0,0,4,0"
+                                                        Command="{Binding DataContext.ExcludePathCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding PathPreview}"/>
+                                                <Button Style="{StaticResource PrimaryButton}" Content="禁用…"
+                                                        Command="{Binding DataContext.BeginDisableStartupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="已禁用（可恢复）" FontSize="15" FontWeight="SemiBold" Margin="0,16,0,8"
+                                   Visibility="{Binding HasDisabledStartupItems, Converter={StaticResource BoolVisible}}"/>
+                        <ItemsControl ItemsSource="{Binding DisabledStartupItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type startup:StartupBackup}">
+                                    <Border Background="#F6F8FB" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#2B3445" Margin="0,0,8,0"/>
+                                                    <TextBlock Text="{Binding DisabledText}" Foreground="#8993A4"/>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding CommandPreview}" Style="{StaticResource PathText}"
+                                                           ToolTip="{Binding CommandPreview}"/>
+                                                <TextBlock Text="{Binding PathPreview}" Style="{StaticResource PathText}"
+                                                           ToolTip="{Binding PathPreview}"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="恢复…"
+                                                    VerticalAlignment="Center"
+                                                    Command="{Binding DataContext.BeginRestoreStartupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 硬件监控（只读） -->
+                <ScrollViewer Visibility="{Binding CurrentPage, Converter={StaticResource PageVisible}, ConverterParameter=Hardware}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="硬件监控" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Text="（只读采样，不修改任何设置）" Margin="10,3,0,0" Foreground="#8993A4"/>
+                        </StackPanel>
+
+                        <Border Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <Grid>
+                                    <UniformGrid Columns="4" Rows="1">
+                                        <controls:GaugeControl Height="152" Margin="2"
+                                            Caption="内存占用" Value="{Binding HardwareInfo.MemoryValue}"
+                                            CenterText="{Binding HardwareInfo.MemoryCenter}"
+                                            SubText="{Binding HardwareInfo.MemorySub}" Accent="#FFFF4D4F"/>
+                                        <controls:GaugeControl Height="152" Margin="2"
+                                            Caption="CPU 负载" Value="{Binding HardwareInfo.CpuValue}"
+                                            CenterText="{Binding HardwareInfo.CpuCenter}"
+                                            SubText="{Binding HardwareInfo.CpuSub}" Accent="#FF2F80ED"/>
+                                        <controls:GaugeControl Height="152" Margin="2"
+                                            Caption="GPU 负载" Value="{Binding HardwareInfo.GpuValue}"
+                                            CenterText="{Binding HardwareInfo.GpuCenter}"
+                                            SubText="{Binding HardwareInfo.GpuSub}" Accent="#FF4CAF9B"/>
+                                        <controls:GaugeControl Height="152" Margin="2"
+                                            Caption="网络速率（下载）" Value="{Binding HardwareInfo.NetworkValue}"
+                                            CenterText="{Binding HardwareInfo.NetworkCenter}"
+                                            SubText="{Binding HardwareInfo.NetworkSub}" Accent="#FFFF9F43"/>
+                                    </UniformGrid>
+                                    <!-- 尚无数据时覆盖一层明确的加载提示，避免空圆环看起来像卡死 -->
+                                    <Border Background="#202B3A" CornerRadius="8"
+                                            Visibility="{Binding ShowHardwarePlaceholder, Converter={StaticResource BoolVisible}}">
+                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <TextBlock Text="{Binding HardwareStatusText}" FontSize="14" Foreground="#B9C3D1"
+                                                       HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="520"
+                                                       TextAlignment="Center"/>
+                                            <TextBlock Text="（首次采集会读取 GPU 负载与温度，可能需要几秒）"
+                                                       FontSize="11" Foreground="#8993A4" HorizontalAlignment="Center"
+                                                       Margin="0,6,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                    <Button Style="{StaticResource PrimaryButton}" Content="刷新传感器"
+                                            Command="{Binding RefreshSensorsCommand}"
+                                            IsEnabled="{Binding IsRefreshingHardware, Converter={StaticResource InverseBool}}"
+                                            ToolTip="读取 GPU 负载与温度，可能需要几秒"/>
+                                    <Button Style="{StaticResource SubtleButton}" Content="快速刷新" Margin="10,0,0,0"
+                                            Command="{Binding RefreshHardwareCommand}"
+                                            IsEnabled="{Binding IsRefreshingHardware, Converter={StaticResource InverseBool}}"/>
+                                    <TextBlock Text="{Binding HardwareStatusText}" Margin="12,8,0,0" Foreground="#B9C3D1"
+                                               TextWrapping="Wrap" FontSize="12"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <TextBlock Text="传感器详情" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10"
+                                           Foreground="{StaticResource CardText}"/>
+                                <TextBlock Text="{Binding HardwareStatusText}" Foreground="#B9C3D1" FontSize="12"
+                                           TextWrapping="Wrap" Margin="0,0,0,8"
+                                           Visibility="{Binding ShowHardwarePlaceholder, Converter={StaticResource BoolVisible}}"/>
+                                <Grid Visibility="{Binding ShowHardwarePlaceholder, Converter={StaticResource BoolVisible}, ConverterParameter=inverse}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="28"/><RowDefinition Height="28"/>
+                                        <RowDefinition Height="28"/><RowDefinition Height="28"/>
+                                        <RowDefinition Height="28"/><RowDefinition Height="28"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="内存" Foreground="#8F9CAF"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding HardwareInfo.MemoryDetail}" Foreground="{StaticResource CardText}"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="CPU" Foreground="#8F9CAF"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HardwareInfo.CpuDetail}" Foreground="{StaticResource CardText}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="显卡" Foreground="#8F9CAF"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding HardwareInfo.GpuDetail}" Foreground="{StaticResource CardText}"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="网络" Foreground="#8F9CAF"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HardwareInfo.NetworkDetail}" Foreground="{StaticResource CardText}"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="CPU 温度" Foreground="#8F9CAF"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding HardwareInfo.CpuTemperatureText}" Foreground="{StaticResource CardText}"/>
+                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="显卡温度" Foreground="#8F9CAF"/>
+                                    <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding HardwareInfo.GpuTemperatureText}" Foreground="{StaticResource CardText}"/>
+                                    <TextBlock Grid.Row="6" Grid.Column="0" Text="说明" Foreground="#8F9CAF"/>
+                                    <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding HardwareInfo.NotesText}"
+                                               Foreground="#FFB9C3D1" TextWrapping="Wrap"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="温度与 GPU 负载依赖主板 / 显卡驱动提供的接口；取不到时显示「未获取到」，不会用 0 冒充。"
+                                   Foreground="#8993A4" FontSize="12" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 进程占用分析（只读） -->
+                <ScrollViewer Visibility="{Binding CurrentPage, Converter={StaticResource PageVisible}, ConverterParameter=Processes}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <TextBlock Text="内存占用分析" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Text="（按发布者聚合 Top 8，只读）" Margin="10,3,0,0" Foreground="#8993A4"/>
+                        </StackPanel>
+
+                        <Border Style="{StaticResource CardBorder}">
+                            <Grid>
+                                <ItemsControl ItemsSource="{Binding MemoryBuckets}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type mon:ProcessGroup}">
+                                            <Grid Margin="0,0,0,7">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="220"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="120"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="{StaticResource CardText}"
+                                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                                <ProgressBar Grid.Column="1" Height="8" Minimum="0" Maximum="100"
+                                                             Value="{Binding Percent}" Foreground="#FF2F80ED"/>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                                                    <TextBlock Text="{Binding BytesText}" Foreground="{StaticResource CardText}" Margin="0,0,6,0"/>
+                                                    <TextBlock Text="{Binding PercentText}" Foreground="#8F9CAF"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding ProcessStatusText}" Foreground="#8F9CAF" FontSize="12"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Visibility="{Binding ShowProcessPlaceholder, Converter={StaticResource BoolVisible}}"/>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBox Width="210" Height="32" VerticalContentAlignment="Center"
+                                             Text="{Binding ProcessQuery, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="按进程名、PID、路径、发布者或窗口标题搜索"/>
+                                    <Button Style="{StaticResource SubtleButton}" Content="按内存" Margin="10,0,0,0"
+                                            Command="{Binding SetProcessSortCommand}" CommandParameter="memory"/>
+                                    <Button Style="{StaticResource SubtleButton}" Content="按 CPU"
+                                            Command="{Binding SetProcessSortCommand}" CommandParameter="cpu"/>
+                                    <Button Style="{StaticResource SubtleButton}" Content="按名称"
+                                            Command="{Binding SetProcessSortCommand}" CommandParameter="name"/>
+                                    <Button Style="{StaticResource SubtleButton}" Content="按 PID"
+                                            Command="{Binding SetProcessSortCommand}" CommandParameter="pid"/>
+                                    <Button Style="{StaticResource PrimaryButton}" Content="刷新" Margin="10,0,0,0"
+                                            Command="{Binding RefreshProcessesCommand}"
+                                            IsEnabled="{Binding IsRefreshingProcesses, Converter={StaticResource InverseBool}}"/>
+                                    <ToggleButton Content="只看占用偏高" Margin="10,0,0,0" Padding="10,4"
+                                                  IsChecked="{Binding ShowAbnormalOnly}"
+                                                  ToolTip="CPU ≥5% 或工作集 ≥300MB；点「刷新体检」可同步首页待办"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding ProcessStatusText}" Foreground="#B9C3D1" FontSize="12" Margin="0,0,0,8"/>
+                                <ListView x:Name="ProcessList"
+                                          ItemsSource="{Binding ProcessRows}" SelectedItem="{Binding SelectedProcess}"
+                                          ContextMenuOpening="ProcessList_ContextMenuOpening"
+                                          Height="420" Background="Transparent" BorderThickness="0"
+                                          VirtualizingStackPanel.IsVirtualizing="True"
+                                          VirtualizingStackPanel.VirtualizationMode="Recycling">
+                                    <ListView.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="结束进程树…"
+                                                      Command="{Binding BeginTerminateCommand}"
+                                                      CommandParameter="{Binding SelectedProcess}"
+                                                      IsEnabled="{Binding CanTerminateSelected}"
+                                                      ToolTip="{Binding TerminationProtectionReason}"/>
+                                            <MenuItem Header="打开所在目录"
+                                                      Command="{Binding OpenProcessFolderCommand}"
+                                                      CommandParameter="{Binding SelectedProcess}"/>
+                                            <MenuItem Header="复制路径"
+                                                      Command="{Binding CopyProcessPathCommand}"
+                                                      CommandParameter="{Binding SelectedProcess}"/>
+                                        </ContextMenu>
+                                    </ListView.ContextMenu>
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem">
+                                            <Setter Property="Foreground" Value="{StaticResource CardText}"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="BorderThickness" Value="0"/>
+                                            <Setter Property="Padding" Value="2"/>
+                                            <Style.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter Property="Background" Value="#22304A"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter Property="Background" Value="#2F80ED"/>
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding IsAbnormal}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="#FFFF9F43"/>
+                                                    <Setter Property="BorderThickness" Value="2,0,0,0"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                    <ListView.View>
+                                        <GridView>
+                                            <GridViewColumn Header="进程" DisplayMemberBinding="{Binding Name}" Width="165"/>
+                                            <GridViewColumn Header="PID" DisplayMemberBinding="{Binding PidText}" Width="65"/>
+                                            <GridViewColumn Header="内存" DisplayMemberBinding="{Binding MemoryText}" Width="95"/>
+                                            <GridViewColumn Header="CPU" DisplayMemberBinding="{Binding CpuText}" Width="70"/>
+                                            <GridViewColumn Header="线程" DisplayMemberBinding="{Binding ThreadsText}" Width="60"/>
+                                            <GridViewColumn Header="发布者" DisplayMemberBinding="{Binding PublisherText}" Width="150"/>
+                                            <GridViewColumn Header="路径" DisplayMemberBinding="{Binding PathText}" Width="320"/>
+                                            <GridViewColumn Header="操作" Width="120">
+                                                <GridViewColumn.CellTemplate>
+                                                    <DataTemplate DataType="{x:Type mon:ProcessInfo}">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="目录" Style="{StaticResource SubtleButton}" Padding="6,0"
+                                                                    Command="{Binding DataContext.OpenProcessFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"/>
+                                                            <Button Content="结束" Style="{StaticResource SubtleButton}" Padding="6,0" Margin="4,0,0,0"
+                                                                    Foreground="#FFFF4D4F"
+                                                                    Command="{Binding DataContext.BeginTerminateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    ToolTip="结束该进程，需两次确认；系统关键进程禁止结束"/>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </GridViewColumn.CellTemplate>
+                                            </GridViewColumn>
+                                        </GridView>
+                                    </ListView.View>
+                                </ListView>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="结束进程需两次确认；系统关键进程禁止结束。结束只释放当前工作集，很多程序会自动重启，不能根治内存占用。CPU 为两次采样间的增量估算。"
+                                   Foreground="#8993A4" FontSize="12" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 复核页 -->
+                <Grid Visibility="{Binding CurrentPage, Converter={StaticResource PageVisible}, ConverterParameter=Review}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="{Binding CleanupSummary}" FontSize="15" FontWeight="SemiBold" Foreground="#2B3445" Margin="0,0,0,10"/>
+                    <ListBox Grid.Row="1" ItemsSource="{Binding ReviewPaths}" Background="#FFFFFF" BorderBrush="#DDE3EC"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingStackPanel.IsVirtualizing="True"
+                             VirtualizingStackPanel.VirtualizationMode="Recycling">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" Style="{StaticResource PathText}" ToolTip="{Binding}" Margin="4"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+                        <TextBlock Text="目的地：" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox Width="130" SelectedValue="{Binding Destination}" SelectedValuePath="Content" Margin="0,0,10,0">
+                            <ComboBoxItem Content="recycle"/>
+                            <ComboBoxItem Content="permanent"/>
+                        </ComboBox>
+                        <Button Style="{StaticResource SubtleButton}" Content="返回重新勾选"
+                                Command="{Binding NavigateCommand}" CommandParameter="Junk"/>
+                        <Button Style="{StaticResource PrimaryButton}" Content="开始清理（进入第一次确认）"
+                                Command="{Binding StartCleanupCommand}"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- 历史 -->
+                <ScrollViewer Visibility="{Binding CurrentPage, Converter={StaticResource PageVisible}, ConverterParameter=History}">
+                    <StackPanel>
+                        <Button Style="{StaticResource SubtleButton}" Content="刷新历史" Command="{Binding LoadHistoryCommand}" HorizontalAlignment="Left"/>
+                        <TextBlock Text="清理任务" FontSize="16" FontWeight="SemiBold" Margin="0,12,0,8"/>
+                        <DataGrid ItemsSource="{Binding CleanupHistory}" AutoGenerateColumns="False" IsReadOnly="True"
+                                  Background="#FFFFFF" RowBackground="#FFFFFF" AlternatingRowBackground="#F7F9FC" Height="220">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="时间" Binding="{Binding CreatedAt}" Width="160"/>
+                                <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="100"/>
+                                <DataGridTextColumn Header="目的地" Binding="{Binding Destination}" Width="90"/>
+                                <DataGridTextColumn Header="预计" Binding="{Binding EstimatedBytes}" Width="100"/>
+                                <DataGridTextColumn Header="实际" Binding="{Binding ActualBytes}" Width="100"/>
+                                <DataGridTextColumn Header="成功/跳过/失败" Width="130">
+                                    <DataGridTextColumn.Binding>
+                                        <MultiBinding StringFormat="{}{0}/{1}/{2}">
+                                            <Binding Path="Success"/>
+                                            <Binding Path="Skipped"/>
+                                            <Binding Path="Failed"/>
+                                        </MultiBinding>
+                                    </DataGridTextColumn.Binding>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="扫描任务" FontSize="16" FontWeight="SemiBold" Margin="0,16,0,8"/>
+                        <DataGrid ItemsSource="{Binding ScanHistory}" AutoGenerateColumns="False" IsReadOnly="True"
+                                  Background="#FFFFFF" RowBackground="#FFFFFF" AlternatingRowBackground="#F7F9FC" Height="180">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="开始" Binding="{Binding StartedAt}" Width="180"/>
+                                <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="100"/>
+                                <DataGridTextColumn Header="文件数" Binding="{Binding FileCount}" Width="90"/>
+                                <DataGridTextColumn Header="总字节" Binding="{Binding TotalBytes}" Width="120"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 设置 -->
+                <ScrollViewer Visibility="{Binding CurrentPage, Converter={StaticResource PageVisible}, ConverterParameter=Settings}">
+                    <StackPanel Background="#FFFFFF" Margin="0,0,0,20">
+                        <TextBlock Text="告警与阈值" FontSize="17" FontWeight="SemiBold" Margin="16,16,0,12"/>
+                        <StackPanel Orientation="Horizontal" Margin="16,0,0,8">
+                            <TextBlock Text="磁盘已用告警 (%)" Width="180" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding DiskAlertPercent}" Width="100"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="16,0,0,8">
+                            <TextBlock Text="重复文件提醒阈值 (字节)" Width="180" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding DuplicateAlertBytes}" Width="180"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="16,0,0,8">
+                            <TextBlock Text="超大文件阈值 (字节)" Width="180" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding LargeFileBytes}" Width="180"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="16,0,0,16">
+                            <TextBlock Text="默认占比分母" Width="180" VerticalAlignment="Center"/>
+                            <ComboBox Width="160" SelectedValue="{Binding Denominator, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Content">
+                                <ComboBoxItem Content="disk_used"/>
+                                <ComboBoxItem Content="scope"/>
+                                <ComboBoxItem Content="parent"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <TextBlock Text="开发者信息" FontSize="17" FontWeight="SemiBold" Margin="16,8,0,8"/>
+                        <StackPanel Orientation="Horizontal" Margin="16,0,0,8">
+                            <TextBlock Text="软件名" Width="180" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding AppDisplayName, UpdateSourceTrigger=PropertyChanged}" Width="240"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="16,0,0,8">
+                            <TextBlock Text="开发者姓名" Width="180" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding DeveloperName, UpdateSourceTrigger=PropertyChanged}" Width="240"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="16,0,0,8">
+                            <TextBlock Text="联系电话" Width="180" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding DeveloperPhone, UpdateSourceTrigger=PropertyChanged}" Width="240"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="16,0,0,8">
+                            <TextBlock Text="微信" Width="180" VerticalAlignment="Center"/>
+                            <TextBox Text="{Binding DeveloperWeChat, UpdateSourceTrigger=PropertyChanged}" Width="240"/>
+                        </StackPanel>
+                        <CheckBox Content="允许把开发者信息保存在本机 SQLite（默认不保存）"
+                                  IsChecked="{Binding AllowLocalSqlite}" Margin="16,0,0,6"/>
+                        <TextBlock Text="该开关只控制上面四项联系信息。扫描结果、历史记录、设置等核心数据仍需本机 SQLite，否则软件无法工作。"
+                                   Margin="16,0,16,12" Foreground="#8993A4" TextWrapping="Wrap"/>
+                        <TextBlock Text="回收站管理" FontSize="17" FontWeight="SemiBold" Margin="16,8,0,8"/>
+                        <TextBlock Text="清理文件默认移入回收站，空间要清空回收站后才会真正释放。清空不可恢复。"
+                                   Margin="16,0,16,8" Foreground="#555F70" TextWrapping="Wrap"/>
+                        <Button Style="{StaticResource SubtleButton}" Content="清空回收站…" Margin="16,0,0,16"
+                                Command="{Binding OpenRecycleBinCommand}"/>
+
+                        <TextBlock Text="{Binding AboutText}" Margin="16,0,16,10" Foreground="#8993A4" TextWrapping="Wrap"/>
+                        <Expander Header="版本日志" Margin="16,0,16,16" Foreground="#2B3445">
+                            <TextBlock Text="{Binding VersionLog}" Margin="0,8,0,0" FontSize="12"
+                                       Foreground="#555F70" TextWrapping="Wrap"
+                                       FontFamily="Consolas, Microsoft YaHei"/>
+                        </Expander>
+                        <StackPanel Orientation="Horizontal" Margin="16,0,0,16">
+                            <Button Style="{StaticResource PrimaryButton}" Content="保存设置" Command="{Binding SaveSettingsCommand}"/>
+                            <Button Style="{StaticResource SubtleButton}" Content="恢复全部提醒" Margin="12,0,0,0"
+                                    Command="{Binding ResetSuppressionsCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 版本日志：侧边栏独立入口，内容来自随程序嵌入的 CHANGELOG.md -->
+                <ScrollViewer Visibility="{Binding CurrentPage, Converter={StaticResource PageVisible}, ConverterParameter=VersionLog}">
+                    <StackPanel Background="#FFFFFF" Margin="0,0,0,20">
+                        <TextBlock Text="版本日志" FontSize="18" FontWeight="SemiBold" Margin="16,16,0,8" Foreground="#161C2A"/>
+                        <TextBlock Text="当前版本：" Margin="16,0,0,4" Foreground="#555F70"/>
+                        <TextBlock Text="{Binding AppVersion}" Margin="16,0,0,12" FontSize="20" FontWeight="SemiBold" Foreground="#2C5FBF"/>
+                        <TextBlock Text="{Binding VersionLog}" Margin="16,0,16,16" FontSize="12"
+                                   Foreground="#555F70" TextWrapping="Wrap"
+                                   FontFamily="Consolas, Microsoft YaHei"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+
+            <TextBlock Grid.Row="2" Text="{Binding Status}" Foreground="#555F70" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        </Grid>
+
+        <!-- 两段式确认浮层 -->
+        <Grid Grid.ColumnSpan="2" Panel.ZIndex="10"
+              Visibility="{Binding ConfirmStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm1|Confirm2|Executing|Done}"
+              Background="#88000000">
+            <Border Background="#FFFFFF" CornerRadius="12" Width="620" MaxHeight="640" Padding="22"
+                    VerticalAlignment="Center" HorizontalAlignment="Center">
+                <StackPanel>
+                    <!-- 状态机拒绝等原因必须在弹层内可见，不能只写底部状态栏 -->
+                    <TextBlock Text="{Binding ConfirmError}"
+                               Visibility="{Binding ConfirmError, Converter={StaticResource NonEmptyVisible}}"
+                               Foreground="{StaticResource RiskRed}"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,10"/>
+                    <!-- 第一次确认 -->
+                    <StackPanel Visibility="{Binding ConfirmStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm1}">
+                        <TextBlock Text="确认清理" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="{Binding CleanupSummary}" Foreground="#555F70" Margin="0,0,0,12" TextWrapping="Wrap"/>
+                        <TextBlock Text="Top 5 完整路径：" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <ItemsControl ItemsSource="{Binding TopPaths}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource PathText}" ToolTip="{Binding}" Margin="0,2"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Expander Header="展开全部完整路径" Margin="0,10,0,10" MaxHeight="180">
+                            <ListBox ItemsSource="{Binding ReviewPaths}"/>
+                        </Expander>
+                        <CheckBox Content="我已核对上述路径" IsChecked="{Binding PathsReviewed}" Margin="0,0,0,14"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource SubtleButton}" Content="取消" Command="{Binding CancelConfirmCommand}"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="下一步" Command="{Binding Confirm1Command}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 第二次确认 -->
+                    <StackPanel Visibility="{Binding ConfirmStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm2}">
+                        <TextBlock Text="最终确认" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="{Binding CleanupSummary}" Foreground="#555F70" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                        <TextBlock Text="请输入确认文字：" Margin="0,0,0,4"/>
+                        <TextBlock Text="{Binding RequiredConfirmText}" Foreground="{StaticResource RiskRed}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <TextBox Text="{Binding TypedText, UpdateSourceTrigger=PropertyChanged}" Height="32" Margin="0,0,0,12"
+                                 ToolTip="输入不会自动填充，也不会被记住"/>
+                        <CheckBox Content="我了解永久删除不可恢复" IsChecked="{Binding PermanentWarning}"
+                                  Visibility="{Binding Destination, Converter={StaticResource PageVisible}, ConverterParameter=permanent}"
+                                  Margin="0,0,0,12"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource SubtleButton}" Content="取消" Command="{Binding CancelConfirmCommand}"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="确认删除" Command="{Binding Confirm2Command}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 执行中：必须给出进度，否则看起来像"点了没反应" -->
+                    <StackPanel Visibility="{Binding ConfirmStage, Converter={StaticResource StageVisible}, ConverterParameter=Executing}">
+                        <TextBlock Text="正在清理…" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="{Binding CleanupSummary}" TextWrapping="Wrap" Foreground="#555F70" Margin="0,0,0,10"/>
+                        <ProgressBar Height="10" Minimum="0" Maximum="100" Value="{Binding CleanupProgress}" Margin="0,0,0,8"/>
+                        <TextBlock Text="{Binding CleanupDetail}" TextWrapping="Wrap" Foreground="#2B3445" Margin="0,0,0,8"/>
+                        <TextBlock Text="请勿关闭程序；中途取消不会回滚已处理的项目。" Foreground="{StaticResource RiskRed}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource SubtleButton}" Content="取消清理" Command="{Binding CancelConfirmCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 完成：关闭只收起弹层，不把状态栏改成"已取消" -->
+                    <StackPanel Visibility="{Binding ConfirmStage, Converter={StaticResource StageVisible}, ConverterParameter=Done}">
+                        <TextBlock Text="清理结果" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                        <TextBlock Text="{Binding CleanupSummary}" TextWrapping="Wrap" Foreground="#2B3445"/>
+                        <Button Style="{StaticResource PrimaryButton}" Content="关闭" Margin="0,18,0,0" HorizontalAlignment="Right"
+                                Command="{Binding CloseResultCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 清空回收站：两段式确认，输入精确文字 + 不可恢复警示 -->
+        <Grid Grid.ColumnSpan="2" Panel.ZIndex="11"
+              Visibility="{Binding RecycleBinStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm1|Confirm2|Executing|Done}"
+              Background="#88000000">
+            <Border Background="#FFFFFF" CornerRadius="12" Width="620" MaxHeight="520" Padding="22"
+                    VerticalAlignment="Center" HorizontalAlignment="Center">
+                <StackPanel>
+                    <TextBlock Text="{Binding RecycleBinError}"
+                               Visibility="{Binding RecycleBinError, Converter={StaticResource NonEmptyVisible}}"
+                               Foreground="{StaticResource RiskRed}" FontWeight="SemiBold"
+                               TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                    <StackPanel Visibility="{Binding RecycleBinStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm1}">
+                        <TextBlock Text="清空回收站" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="{Binding RecycleBinSummary}" Foreground="#555F70" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                        <TextBlock Text="仅清空当前用户的回收站。所有项目将被永久删除，无法恢复。"
+                                   Foreground="{StaticResource RiskRed}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                        <CheckBox Content="我已了解清空后不可恢复" IsChecked="{Binding RecycleBinWarning}" Margin="0,0,0,14"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource SubtleButton}" Content="取消" Command="{Binding CancelRecycleBinCommand}"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="下一步" Command="{Binding RecycleBinNextCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding RecycleBinStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm2}">
+                        <TextBlock Text="最终确认" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="{Binding RecycleBinSummary}" Foreground="#555F70" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <TextBlock Text="请输入：清空回收站" Foreground="{StaticResource RiskRed}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <TextBox Text="{Binding RecycleBinTypedText, UpdateSourceTrigger=PropertyChanged}"
+                                 Height="32" Margin="0,0,0,12" ToolTip="输入不会自动填充，也不会被记住"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource SubtleButton}" Content="取消" Command="{Binding CancelRecycleBinCommand}"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="确认清空" Command="{Binding RecycleBinConfirmCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding RecycleBinStage, Converter={StaticResource StageVisible}, ConverterParameter=Executing}">
+                        <TextBlock Text="正在清空回收站…" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="{Binding RecycleBinProgress}" Foreground="#2B3445" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock Text="每批之间会短暂停顿，电脑仍可响应；请勿关闭程序。已删除的项目不可恢复。"
+                                   Foreground="{StaticResource RiskRed}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                        <Button Style="{StaticResource SubtleButton}" Content="停止清空" HorizontalAlignment="Right"
+                                Command="{Binding CancelRecycleBinEmptyCommand}"/>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding RecycleBinStage, Converter={StaticResource StageVisible}, ConverterParameter=Done}">
+                        <TextBlock Text="清理结果" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                        <TextBlock Text="{Binding RecycleBinSummary}" TextWrapping="Wrap" Foreground="#2B3445"/>
+                        <Button Style="{StaticResource PrimaryButton}" Content="关闭" Margin="0,18,0,0" HorizontalAlignment="Right"
+                                Command="{Binding CancelRecycleBinCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 开机项禁用/恢复：两段式确认，勾选警示 + 精确输入动作名 -->
+        <Grid Grid.ColumnSpan="2" Panel.ZIndex="13"
+              Visibility="{Binding StartupToggleStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm1|Confirm2|Executing|Done}"
+              Background="#88000000">
+            <Border Background="#FFFFFF" CornerRadius="12" Width="620" MaxHeight="520" Padding="22"
+                    VerticalAlignment="Center" HorizontalAlignment="Center">
+                <StackPanel>
+                    <TextBlock Text="{Binding StartupToggleError}"
+                               Visibility="{Binding StartupToggleError, Converter={StaticResource NonEmptyVisible}}"
+                               Foreground="{StaticResource RiskRed}" FontWeight="SemiBold"
+                               TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                    <StackPanel Visibility="{Binding StartupToggleStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm1}">
+                        <TextBlock Text="修改开机启动项" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="{Binding StartupToggleSummary}" Foreground="#555F70" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                        <TextBlock Text="禁用只影响这台电脑的当前用户，原命令会自动备份，随时可恢复。部分程序自带守护或更新任务，会重新写回自启，需要一并处理。"
+                                   Foreground="{StaticResource RiskRed}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                        <CheckBox Content="我已了解禁用后程序可能不再开机自动运行" IsChecked="{Binding StartupToggleWarning}" Margin="0,0,0,14"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource SubtleButton}" Content="取消" Command="{Binding CancelStartupToggleCommand}"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="下一步" Command="{Binding StartupToggleNextCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding StartupToggleStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm2}">
+                        <TextBlock Text="最终确认" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="{Binding StartupToggleSummary}" Foreground="#555F70" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <TextBlock Text="{Binding StartupToggleRequiredText, StringFormat='请输入：{0}'}"
+                                   Foreground="{StaticResource RiskRed}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <TextBox Text="{Binding StartupToggleTypedText, UpdateSourceTrigger=PropertyChanged}"
+                                 Height="32" Margin="0,0,0,12" ToolTip="输入不会自动填充，也不会被记住"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource SubtleButton}" Content="取消" Command="{Binding CancelStartupToggleCommand}"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="确认修改" Command="{Binding StartupToggleConfirmCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding StartupToggleStage, Converter={StaticResource StageVisible}, ConverterParameter=Executing}">
+                        <TextBlock Text="正在修改开机项…" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="正在写入备份并修改启动项，请勿关闭程序。" Foreground="#555F70" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding StartupToggleStage, Converter={StaticResource StageVisible}, ConverterParameter=Done}">
+                        <TextBlock Text="操作结果" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                        <TextBlock Text="{Binding StartupToggleSummary}" TextWrapping="Wrap" Foreground="#2B3445"/>
+                        <Button Style="{StaticResource PrimaryButton}" Content="关闭" Margin="0,18,0,0" HorizontalAlignment="Right"
+                                Command="{Binding CancelStartupToggleCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 结束进程树：两段式确认，勾选警示 + 精确输入「结束进程」 -->
+        <Grid Grid.ColumnSpan="2" Panel.ZIndex="12"
+              Visibility="{Binding TerminationStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm1|Confirm2|Executing|Done}"
+              Background="#88000000">
+            <Border Background="#FFFFFF" CornerRadius="12" Width="620" MaxHeight="520" Padding="22"
+                    VerticalAlignment="Center" HorizontalAlignment="Center">
+                <StackPanel>
+                    <TextBlock Text="{Binding TerminationError}"
+                               Visibility="{Binding TerminationError, Converter={StaticResource NonEmptyVisible}}"
+                               Foreground="{StaticResource RiskRed}" FontWeight="SemiBold"
+                               TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                    <StackPanel Visibility="{Binding TerminationStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm1}">
+                        <TextBlock Text="结束进程树" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="{Binding TerminationSummary}" Foreground="#555F70" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                        <TextBlock Text="将结束主进程及其全部子进程；未保存的内容会丢失。若进程树中含系统关键进程，整棵树都不会被结束。程序可能自动重启，需到「开机项」页禁用。"
+                                   Foreground="{StaticResource RiskRed}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                        <CheckBox Content="我已了解未保存的数据可能丢失，且子进程会一并结束" IsChecked="{Binding TerminationWarning}" Margin="0,0,0,14"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource SubtleButton}" Content="取消" Command="{Binding CancelTerminationCommand}"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="下一步" Command="{Binding TerminationNextCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding TerminationStage, Converter={StaticResource StageVisible}, ConverterParameter=Confirm2}">
+                        <TextBlock Text="最终确认" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="{Binding TerminationSummary}" Foreground="#555F70" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <TextBlock Text="请输入：结束进程" Foreground="{StaticResource RiskRed}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <TextBox Text="{Binding TerminationTypedText, UpdateSourceTrigger=PropertyChanged}"
+                                 Height="32" Margin="0,0,0,12" ToolTip="输入不会自动填充，也不会被记住"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource SubtleButton}" Content="取消" Command="{Binding CancelTerminationCommand}"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="确认结束" Command="{Binding TerminationConfirmCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding TerminationStage, Converter={StaticResource StageVisible}, ConverterParameter=Executing}">
+                        <TextBlock Text="正在结束进程树…" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock Text="优先请求主程序正常退出，超时后才会强制结束整个进程树。" Foreground="#555F70" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding TerminationStage, Converter={StaticResource StageVisible}, ConverterParameter=Done}">
+                        <TextBlock Text="操作结果" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                        <TextBlock Text="{Binding TerminationSummary}" TextWrapping="Wrap" Foreground="#2B3445"/>
+                        <Button Style="{StaticResource PrimaryButton}" Content="关闭" Margin="0,18,0,0" HorizontalAlignment="Right"
+                                Command="{Binding CancelTerminationCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
