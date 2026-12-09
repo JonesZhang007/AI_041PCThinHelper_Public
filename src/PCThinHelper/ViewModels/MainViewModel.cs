@@ -434,6 +434,8 @@ public sealed class MainViewModel : ObservableObject
     private int _cleanupProgress;
     private string _cleanupDetail = string.Empty;
     private long _lastCleanupReportAt;
+    private bool _cleanupIndeterminate;
+    private long _cleanupStartedAt;
     private CancellationTokenSource? _cleanupCts;
     private string _startupSummary = "尚未读取开机项";
     private readonly IRecycleBinService _recycleBin;
@@ -1137,6 +1139,16 @@ public sealed class MainViewModel : ObservableObject
     {
         get => _cleanupProgress;
         set => SetProperty(ref _cleanupProgress, value);
+    }
+
+    /// <summary>
+    /// 进度条不确定态：清理刚启动、整数百分比长期为 0 时显示滚动动画，
+    /// 明确告诉用户"正在干活"，配合 CleanupDetail 的绝对计数避免误判卡死。
+    /// </summary>
+    public bool CleanupIndeterminate
+    {
+        get => _cleanupIndeterminate;
+        set => SetProperty(ref _cleanupIndeterminate, value);
     }
 
     public string CleanupDetail
@@ -2001,6 +2013,9 @@ public sealed class MainViewModel : ObservableObject
             ConfirmError = string.Empty;
             IsCleaning = true;
             CleanupProgress = 0;
+            CleanupIndeterminate = true;
+            _cleanupStartedAt = Environment.TickCount64;
+            _lastCleanupReportAt = 0;
             CleanupDetail = "准备中…";
             Status = "正在清理，请勿关闭程序…";
             ConfirmStage = "Executing";
@@ -2013,16 +2028,23 @@ public sealed class MainViewModel : ObservableObject
                 }
 
                 var now = Environment.TickCount64;
-                if (p.Percent < 100 && now - _lastCleanupReportAt < 200)
+                var isFinal = p.Total > 0 && p.Done >= p.Total;
+                // 200ms 节流，避免删除极快时刷爆 UI；但最后一项必须放行。
+                if (!isFinal && now - _lastCleanupReportAt < 200)
                 {
                     return;
                 }
 
                 _lastCleanupReportAt = now;
+
+                // 绝对进度：项数多时整数百分比长期为 0，用"第 N/M 项 + 小数百分比"才有意义。
+                var detail = BuildCleanupDetail(p, now);
                 Post(() =>
                 {
                     CleanupProgress = p.Percent;
-                    CleanupDetail = $"已处理 {p.Percent}%｜{p.CurrentPath}";
+                    CleanupDetail = detail;
+                    // 百分比取整后仍是 0 时用滚动条明确表示在工作，直到整数百分比开始动。
+                    CleanupIndeterminate = !isFinal && p.Percent <= 0;
                 });
             });
 
@@ -2039,6 +2061,7 @@ public sealed class MainViewModel : ObservableObject
             clock.Stop();
             IsCleaning = false;
             CleanupProgress = 100;
+            CleanupIndeterminate = false;
             CleanupDetail = $"耗时 {clock.Elapsed.TotalSeconds:0.0}s";
             ConfirmStage = "Done";
             var reasons = FormatSkipReasons(result);
@@ -3157,6 +3180,54 @@ public sealed class MainViewModel : ObservableObject
         {
             app.Dispatcher.Invoke(action);
         }
+    }
+
+    /// <summary>
+    /// 构造清理进度详情。项数极多时整数百分比长期为 0，这里改用绝对项数、
+    /// 小数百分比和按近期速率估算的剩余时间，让"在干活"一眼可见。
+    /// </summary>
+    private string BuildCleanupDetail(ScanProgress p, long nowMs)
+    {
+        var path = string.IsNullOrEmpty(p.CurrentPath) ? string.Empty : "\n" + p.CurrentPath;
+
+        if (p.Total <= 0)
+        {
+            // 兼容旧调用点（无绝对进度）：仍按百分比显示。
+            return $"已处理 {p.Percent}%｜{p.Percent:0.0}%{path}";
+        }
+
+        var done = Math.Clamp(p.Done, 0, p.Total);
+        var total = p.Total;
+        var percent = 100.0 * done / total;
+
+        // 用"本轮已用时 / 已处理项数"估算每项耗时，再推算剩余时间。
+        // 刚起步（done 很小）时速率抖动大，做平滑并设下限，避免蹦出离谱数字。
+        var elapsedMs = Math.Max(0, nowMs - _cleanupStartedAt);
+        var msPerItem = done > 0
+            ? Math.Max(1.0, (double)elapsedMs / done)
+            : 0;
+        var remainItems = total - done;
+        var remainMs = msPerItem * remainItems;
+
+        var elapsedText = FormatShortDuration(TimeSpan.FromMilliseconds(elapsedMs));
+        var remainText = done == 0
+            ? "预计剩余 计算中…"
+            : $"预计剩余 {FormatShortDuration(TimeSpan.FromMilliseconds(remainMs))}";
+
+        return $"第 {done:N0} / {total:N0} 项（{percent:0.0}%）｜已用 {elapsedText}，{remainText}{path}";
+    }
+
+    private static string FormatShortDuration(TimeSpan ts)
+    {
+        if (ts.TotalHours >= 1)
+        {
+            return $"{ts.TotalHours:0.0} 小时";
+        }
+        if (ts.TotalMinutes >= 1)
+        {
+            return $"{ts.TotalMinutes:0.0} 分钟";
+        }
+        return $"{Math.Max(0, ts.TotalSeconds):0} 秒";
     }
 
     /// <summary>进度回调使用异步派发，避免同步 Invoke 把 UI 消息泵占满。</summary>

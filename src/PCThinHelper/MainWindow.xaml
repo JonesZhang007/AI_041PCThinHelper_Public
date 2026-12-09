@@ -956,7 +956,8 @@
                     <StackPanel Visibility="{Binding ConfirmStage, Converter={StaticResource StageVisible}, ConverterParameter=Executing}">
                         <TextBlock Text="正在清理…" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
                         <TextBlock Text="{Binding CleanupSummary}" TextWrapping="Wrap" Foreground="#555F70" Margin="0,0,0,10"/>
-                        <ProgressBar Height="10" Minimum="0" Maximum="100" Value="{Binding CleanupProgress}" Margin="0,0,0,8"/>
+                        <ProgressBar Height="10" Minimum="0" Maximum="100" Value="{Binding CleanupProgress}"
+                                     IsIndeterminate="{Binding CleanupIndeterminate}" Margin="0,0,0,8"/>
                         <TextBlock Text="{Binding CleanupDetail}" TextWrapping="Wrap" Foreground="#2B3445" Margin="0,0,0,8"/>
                         <TextBlock Text="请勿关闭程序；中途取消不会回滚已处理的项目。" Foreground="{StaticResource RiskRed}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

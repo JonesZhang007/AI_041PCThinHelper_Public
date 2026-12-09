@@ -245,6 +245,8 @@ public sealed class RecycleBinCleanupExecutor : ICleanupExecutor
 
     private static void Report(IProgress<ScanProgress>? progress, int done, int total, string path)
     {
-        progress?.Report(new ScanProgress("cleanup", (int)(100L * done / total), path));
+        // 百分比用整数上报，但 13475 项时处理 1 项仅 0.007%，取整长期为 0。
+        // 额外上报 Done/Total 绝对进度，UI 可显示"第 N/M 项"和小数百分比，避免误判卡死。
+        progress?.Report(new ScanProgress("cleanup", (int)(100L * done / total), path, done, total));
     }
 }

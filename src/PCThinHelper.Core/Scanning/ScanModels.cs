@@ -71,7 +71,17 @@ public sealed record ScanOptions(
     public bool JunkOnly { get; init; }
 }
 
-public sealed record ScanProgress(string Stage, int Percent, string? CurrentPath);
+/// <summary>
+/// 进度快照。Done/Total 是可选的绝对进度（已处理项数 / 总项数），供清理等
+/// "项数极多、百分比取整后长期为 0" 的场景显示真实进展，避免用户误判为卡死。
+/// 可选参数保证既有扫描调用点无需改动。
+/// </summary>
+public sealed record ScanProgress(
+    string Stage,
+    int Percent,
+    string? CurrentPath,
+    int Done = 0,
+    int Total = 0);
 
 public sealed record ScanResult(
     string TaskId,

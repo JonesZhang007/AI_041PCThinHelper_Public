@@ -243,4 +243,38 @@ public sealed class CleanupExecutorTests
         Assert.Contains(gateway.Calls, c => c.IsDirectory && c.Recycle);
         Assert.Contains(progresses, p => p.Stage == "cleanup" && p.Percent == 100);
     }
+
+    [Fact]
+    public async Task Progress_ReportsAbsoluteDoneAndTotal_ForManyItems()
+    {
+        // 项数极多时整数百分比长期为 0（如 1/13475 => 0%），
+        // 必须上报 Done/Total 绝对进度，UI 才能显示"第 N/M 项"，避免误判卡死。
+        using var fixture = new TempDirFixture();
+        var files = new List<string>();
+        for (var i = 0; i < 3; i++)
+        {
+            var path = Path.Combine(fixture.Root, $"abs-{i}.tmp");
+            await File.WriteAllTextAsync(path, "x");
+            files.Add(path);
+        }
+
+        var (_, _, service) = await CreateAsync(fixture);
+        var manifest = service.BuildManifest(
+            files.Select(f => Entry(f, 1)).ToArray(),
+            CleanupDestination.RecycleBin);
+        await service.Confirm1Async(manifest.Id, true, CancellationToken.None);
+        await service.Confirm2Async(manifest.Id, "删除", CancellationToken.None);
+        var progresses = new List<ScanProgress>();
+
+        await service.ExecuteAsync(
+            manifest.Id,
+            new SyncProgress<ScanProgress>(progresses.Add),
+            CancellationToken.None);
+
+        var cleanup = progresses.Where(p => p.Stage == "cleanup").ToList();
+        Assert.Equal(3, cleanup.Count);
+        Assert.All(cleanup, p => Assert.Equal(3, p.Total));
+        Assert.Equal(new[] { 1, 2, 3 }, cleanup.Select(p => p.Done).ToArray());
+        Assert.Equal(100, cleanup[^1].Percent);
+    }
 }
